@@ -1,110 +1,67 @@
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Paths;
+import java.io.FileReader;
+import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
+import java.util.TreeSet;
 import org.json.JSONObject;
-import org.json.JSONException;
+import org.json.JSONTokener;
 
 public class PolynomialSolver {
 
     public static void main(String[] args) {
         try {
-            // Path to the input JSON file
-            String filePath = "input.json"; // Make sure this file is in the same folder
+            // Read the JSON file
+            JSONObject jsonObject = new JSONObject(new JSONTokener(new FileReader("input.json")));
+            JSONObject keys = jsonObject.getJSONObject("keys");
+            int k = keys.getInt("k"); // number of roots needed
 
-            // Read the file content into a string
-            String content = new String(Files.readAllBytes(Paths.get(filePath)));
-
-            // Parse the JSON content
-            JSONObject json = new JSONObject(content);
-
-            // Read 'keys' object
-            JSONObject keys = json.getJSONObject("keys");
-            int n = keys.getInt("n");
-            int k = keys.getInt("k");
-
-            // Lists to store x and y values
-            List<BigInteger> xList = new ArrayList<>();
-            List<BigInteger> yList = new ArrayList<>();
-
-            int count = 0;
-            for (int i = 1; count < k && i <= n + 10; i++) {
-                String index = String.valueOf(i);
-                if (json.has(index)) {
-                    JSONObject root = json.getJSONObject(index);
-                    int base = Integer.parseInt(root.getString("base"));
-                    String value = root.getString("value");
-                    BigInteger y = new BigInteger(value, base);
-                    xList.add(BigInteger.valueOf(i));
-                    yList.add(y);
-                    count++;
+            // Prepare to collect numeric keys in order
+            TreeSet<Integer> sortedKeys = new TreeSet<>();
+            Iterator<String> it = jsonObject.keys();
+            while (it.hasNext()) {
+                String key = it.next();
+                if (!key.equals("keys")) {
+                    sortedKeys.add(Integer.parseInt(key));
                 }
             }
 
-            if (count < k) {
-                System.out.println("Not enough roots to solve the polynomial.");
-                return;
+            // Read roots in numeric order
+            List<BigDecimal> roots = new ArrayList<>();
+            for (int key : sortedKeys) {
+                if (roots.size() >= k) break;
+
+                JSONObject rootObj = jsonObject.getJSONObject(String.valueOf(key));
+                int base = Integer.parseInt(rootObj.getString("base"));
+                String valueStr = rootObj.getString("value");
+
+                BigDecimal root = new BigDecimal(new BigInteger(valueStr, base));
+                roots.add(root);
             }
 
-            // Create augmented matrix for Gaussian elimination
-            int m = k - 1; // degree of polynomial
-            double[][] mat = new double[k][k + 1];
-
-            for (int row = 0; row < k; row++) {
-                BigInteger x = xList.get(row);
-                BigInteger y = yList.get(row);
-
-                for (int col = 0; col < k; col++) {
-                    mat[row][col] = Math.pow(x.doubleValue(), m - col);
-                }
-                mat[row][k] = y.doubleValue();
+            // Print roots for verification
+            System.out.println("Roots used for polynomial:");
+            for (BigDecimal r : roots) {
+                System.out.println(r.toPlainString());
             }
 
-            // Solve the matrix using Gaussian elimination
-            double[] solution = gaussianElimination(mat, k);
+            // Compute constant term: c = (-1)^degree * product of roots
+            BigDecimal constant = BigDecimal.ONE;
+            for (BigDecimal r : roots) {
+                constant = constant.multiply(r);
+            }
 
-            // Print only the constant term (last coefficient)
-            System.out.println("The constant term c is: " + solution[k - 1]);
+            // If degree (k-1) is odd, negate the product
+            if ((k - 1) % 2 == 1) {
+                constant = constant.negate();
+            }
 
-        } catch (IOException e) {
-            System.out.println("File error: " + e.getMessage());
-        } catch (JSONException e) {
-            System.out.println("JSON error: " + e.getMessage());
+            System.out.println("\nThe constant term c is:");
+            System.out.println(constant.toPlainString());
+
         } catch (Exception e) {
-            System.out.println("Error: " + e.getMessage());
+            e.printStackTrace();
         }
-    }
-
-    private static double[] gaussianElimination(double[][] mat, int n) {
-        for (int i = 0; i < n; i++) {
-            int maxRow = i;
-            for (int k = i + 1; k < n; k++) {
-                if (Math.abs(mat[k][i]) > Math.abs(mat[maxRow][i])) {
-                    maxRow = k;
-                }
-            }
-            double[] temp = mat[i];
-            mat[i] = mat[maxRow];
-            mat[maxRow] = temp;
-
-            for (int k = i + 1; k < n; k++) {
-                double factor = mat[k][i] / mat[i][i];
-                for (int j = i; j <= n; j++) {
-                    mat[k][j] -= factor * mat[i][j];
-                }
-            }
-        }
-
-        double[] solution = new double[n];
-        for (int i = n - 1; i >= 0; i--) {
-            solution[i] = mat[i][n];
-            for (int j = i + 1; j < n; j++) {
-                solution[i] -= mat[i][j] * solution[j];
-            }
-            solution[i] /= mat[i][i];
-        }
-        return solution;
     }
 }
